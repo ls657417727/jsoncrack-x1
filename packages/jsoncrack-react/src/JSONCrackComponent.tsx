@@ -32,6 +32,7 @@ import {
   type JsonInput,
 } from "./canvasHelpers";
 import { CollapseContext, isNodeHidden, prunePaths } from "./components/CollapseContext";
+import { ColorRulesContext, type ColorRulesContextValue } from "./components/ColorRulesContext";
 import { Controls } from "./components/Controls";
 import { CustomEdge } from "./components/CustomEdge";
 import { CustomNode } from "./components/CustomNode";
@@ -108,6 +109,11 @@ export interface JSONCrackProps {
   onToggleCollapse?: (path: JSONPath) => void;
   /** Observe the internal collapsed-paths set (uncontrolled mode). */
   onCollapseChange?: (collapsedPaths: string[]) => void;
+  /**
+   * Custom style resolver for node/row coloring.
+   * Allows applying dynamic styles to nodes and rows based on their data.
+   */
+  styleResolver?: Partial<ColorRulesContextValue>;
 }
 
 /** Interactive JSON-to-graph visualization. Forwards a `JSONCrackRef` for imperative viewport control. */
@@ -132,6 +138,7 @@ export const JSONCrack = forwardRef<JSONCrackRef, JSONCrackProps>(
       collapsedPaths: controlledCollapsedPaths,
       onToggleCollapse: controlledOnToggle,
       onCollapseChange,
+      styleResolver,
     },
     ref
   ) => {
@@ -581,35 +588,38 @@ export const JSONCrack = forwardRef<JSONCrackRef, JSONCrackProps>(
             transition: "opacity 120ms",
           }}
         >
-          <CollapseContext.Provider value={collapseContextValue}>
-            <Canvas
-              className="jsoncrack-canvas"
-              onLayoutChange={onLayoutChange}
-              node={renderNode}
-              edge={renderEdge}
-              nodes={visibleNodes}
-              edges={visibleEdges}
-              arrow={null}
-              maxHeight={paneHeight}
-              maxWidth={paneWidth}
-              height={paneHeight}
-              width={paneWidth}
-              direction={layoutDirection}
-              layoutOptions={layoutOptions}
-              key={layoutDirection}
-              pannable={false}
-              zoomable={false}
-              animated={false}
-              readonly
-              dragEdge={null}
-              dragNode={null}
-              // Disable reaflow's built-in auto-centering of content inside the
-              // pane. Passing a nullish `defaultPosition` makes reaflow leave
-              // the group at the svg origin so our fit-to-viewport rect math
-              // matches reality.
-              defaultPosition={null as unknown as undefined}
-            />
-          </CollapseContext.Provider>
+          <ColorRulesContext.Provider
+            value={{
+              getNodeStyle: styleResolver?.getNodeStyle ?? (() => null),
+              getRowStyle: styleResolver?.getRowStyle ?? (() => null),
+            }}
+          >
+            <CollapseContext.Provider value={collapseContextValue}>
+              <Canvas
+                className="jsoncrack-canvas"
+                onLayoutChange={onLayoutChange}
+                node={renderNode}
+                edge={renderEdge}
+                nodes={visibleNodes}
+                edges={visibleEdges}
+                arrow={null}
+                maxHeight={paneHeight}
+                maxWidth={paneWidth}
+                height={paneHeight}
+                width={paneWidth}
+                direction={layoutDirection}
+                layoutOptions={layoutOptions}
+                key={layoutDirection}
+                pannable={false}
+                zoomable={false}
+                animated={false}
+                readonly
+                dragEdge={null}
+                dragNode={null}
+                defaultPosition={null as unknown as undefined}
+              />
+            </CollapseContext.Provider>
+          </ColorRulesContext.Provider>
         </Space>
       </div>
     );

@@ -2,8 +2,18 @@ import React from "react";
 import { Box } from "@mantine/core";
 import styled from "styled-components";
 import { JSONCrack } from "jsoncrack-react";
-import type { JSONCrackRef, NodeData } from "jsoncrack-react";
+import type {
+  JSONCrackRef,
+  NodeData,
+  NodeRow,
+  ResolvedNodeStyle,
+  ResolvedRowStyle,
+} from "jsoncrack-react";
 import { SUPPORTED_LIMIT } from "../../../../constants/graph";
+import useColorRules, {
+  getMatchingRule,
+  getRowMatchingRule,
+} from "../../../../store/useColorRules";
 import useConfig from "../../../../store/useConfig";
 import useJson from "../../../../store/useJson";
 import { useModal } from "../../../../store/useModal";
@@ -58,11 +68,36 @@ export const GraphView = ({ isWidget = false }: GraphProps) => {
   const darkmodeEnabled = useConfig(state => state.darkmodeEnabled);
   const json = useJson(state => state.json);
   const setVisible = useModal(state => state.setVisible);
+  const rules = useColorRules(state => state.rules);
   const jsonCrackRef = React.useRef<JSONCrackRef>(null);
 
   React.useEffect(() => {
     setJsonCrackRef(jsonCrackRef);
   }, [setJsonCrackRef]);
+
+  const styleResolver = React.useMemo(() => {
+    const getNodeStyle = (node: NodeData): ResolvedNodeStyle | null => {
+      const matchingRule = getMatchingRule(node, rules);
+      if (!matchingRule) return null;
+      return {
+        backgroundColor: matchingRule.backgroundColor,
+        textColor: matchingRule.textColor,
+        borderColor: matchingRule.borderColor,
+      };
+    };
+
+    const getRowStyle = (row: NodeRow): ResolvedRowStyle | null => {
+      const matchingRule = getRowMatchingRule(row, rules);
+      if (!matchingRule) return null;
+      return {
+        backgroundColor: matchingRule.backgroundColor,
+        textColor: matchingRule.textColor,
+        keyColor: matchingRule.keyColor,
+      };
+    };
+
+    return { getNodeStyle, getRowStyle };
+  }, [rules]);
 
   const handleCollapseChange = React.useCallback(
     (paths: string[]) => setCollapsedCount(paths.length),
@@ -96,7 +131,7 @@ export const GraphView = ({ isWidget = false }: GraphProps) => {
       >
         <JSONCrack
           ref={jsonCrackRef}
-          key={[direction, gesturesEnabled, rulersEnabled].join("-")}
+          key={[direction, gesturesEnabled, rulersEnabled, rules.length].join("-")}
           json={json}
           theme={darkmodeEnabled ? "dark" : "light"}
           layoutDirection={direction}
@@ -109,6 +144,7 @@ export const GraphView = ({ isWidget = false }: GraphProps) => {
           onNodeClick={handleNodeClick}
           onCollapseChange={handleCollapseChange}
           renderNodeLimitExceeded={() => <NotSupported />}
+          styleResolver={styleResolver}
         />
       </StyledEditorWrapper>
     </Box>

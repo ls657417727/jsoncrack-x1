@@ -2,6 +2,7 @@ import React from "react";
 import type { JSONPath } from "jsonc-parser";
 import type { NodeData } from "../types";
 import { isPathCollapsed, useCollapseContext } from "./CollapseContext";
+import { useColorRulesContext } from "./ColorRulesContext";
 import styles from "./Node.module.css";
 import { TextRenderer } from "./TextRenderer";
 import { getTextColor } from "./nodeStyles";
@@ -25,6 +26,8 @@ const ROW_HEIGHT = 30;
 const Row = ({ row, x, y, index, parentPath }: RowProps) => {
   const rowPosition = index * ROW_HEIGHT;
   const { collapsedSet, onToggleCollapse } = useCollapseContext();
+  const { getRowStyle } = useColorRulesContext();
+  const rowStyle = getRowStyle(row);
 
   const isContainer =
     (row.type === "object" || row.type === "array") && (row.childrenCount ?? 0) > 0;
@@ -55,11 +58,16 @@ const Row = ({ row, x, y, index, parentPath }: RowProps) => {
 
   const rowClassName = collapsed ? `${styles.row} ${styles.collapsed}` : styles.row;
 
+  const rowTextColor =
+    rowStyle?.textColor ?? getTextColor({ value: row.value, type: typeof row.value });
+  const keyColor = rowStyle?.keyColor ?? getTextColor({ type: "object", value: row.value });
+
   return (
     <span
       className={rowClassName}
       style={{
-        color: getTextColor({ value: row.value, type: typeof row.value }),
+        color: rowTextColor,
+        backgroundColor: rowStyle?.backgroundColor,
       }}
       data-key={`${row.key}: ${row.value}`}
       data-x={x}
@@ -78,10 +86,7 @@ const Row = ({ row, x, y, index, parentPath }: RowProps) => {
           {collapsed ? "+" : "−"}
         </span>
       )}
-      <span
-        className={styles.key}
-        style={{ color: getTextColor({ type: "object", value: row.value }) }}
-      >
+      <span className={styles.key} style={{ color: keyColor }}>
         {row.key}:{" "}
       </span>
       <TextRenderer>{getRowText()}</TextRenderer>
@@ -91,6 +96,9 @@ const Row = ({ row, x, y, index, parentPath }: RowProps) => {
 
 const ObjectNodeBase = ({ node, x, y }: ObjectNodeProps) => {
   const parentPath = node.path ?? [];
+  const { getNodeStyle } = useColorRulesContext();
+  const nodeStyle = getNodeStyle(node);
+
   return (
     <foreignObject
       className={`${styles.foreignObject} ${styles.objectForeignObject}`}
@@ -99,6 +107,9 @@ const ObjectNodeBase = ({ node, x, y }: ObjectNodeProps) => {
       height={node.height}
       x={0}
       y={0}
+      style={{
+        backgroundColor: nodeStyle?.backgroundColor,
+      }}
     >
       {node.text.map((row, index) => (
         <Row
