@@ -24,7 +24,9 @@ import {
   formatValueForEdit,
   getEditableFields,
   parseInputValue,
+  renameKeyInObject,
   setValueByPath,
+  isValidKeyName,
 } from "../../../lib/utils/jsonPathEdit";
 import useFile from "../../../store/useFile";
 import useJson from "../../../store/useJson";
@@ -50,19 +52,29 @@ const jsonPathToString = (path?: NodeData["path"]) => {
 };
 
 interface FieldState {
+  key: string | null;
+  originalKey: string | null;
   value: string;
-  error: string | null;
+  keyError: string | null;
+  valueError: string | null;
 }
 
-const getFieldInput = (field: EditField, state: FieldState, onChange: (value: string) => void) => {
+interface FieldInputProps {
+  field: EditField;
+  state: FieldState;
+  onKeyChange: (value: string) => void;
+  onValueChange: (value: string) => void;
+}
+
+const getValueInput = (field: EditField, state: FieldState, onChange: (value: string) => void) => {
   switch (field.type) {
     case "number":
       return (
         <NumberInput
-          label={field.key !== null ? field.key : "Value"}
+          label={field.key !== null ? "Value" : "Value"}
           value={state.value}
           onChange={val => onChange(String(val ?? ""))}
-          error={state.error}
+          error={state.valueError}
           placeholder="Enter a number"
           allowDecimal
           data-autofocus={field.key === null}
@@ -72,14 +84,14 @@ const getFieldInput = (field: EditField, state: FieldState, onChange: (value: st
     case "boolean":
       return (
         <Select
-          label={field.key !== null ? field.key : "Value"}
+          label={field.key !== null ? "Value" : "Value"}
           value={state.value.toLowerCase()}
           onChange={val => onChange(val ?? "false")}
           data={[
             { label: "True", value: "true" },
             { label: "False", value: "false" },
           ]}
-          error={state.error}
+          error={state.valueError}
           data-autofocus={field.key === null}
         />
       );
@@ -87,20 +99,20 @@ const getFieldInput = (field: EditField, state: FieldState, onChange: (value: st
     case "null":
       return (
         <TextInput
-          label={field.key !== null ? field.key : "Value"}
+          label={field.key !== null ? "Value" : "Value"}
           value="null"
           disabled
-          description="Null values cannot be edited. Change the type to modify this field."
+          description="Null values cannot be edited."
         />
       );
 
     case "string":
       return (
         <TextInput
-          label={field.key !== null ? field.key : "Value"}
+          label={field.key !== null ? "Value" : "Value"}
           value={state.value}
           onChange={e => onChange(e.currentTarget.value)}
-          error={state.error}
+          error={state.valueError}
           placeholder="Enter a string"
           data-autofocus={field.key === null}
         />
@@ -109,10 +121,10 @@ const getFieldInput = (field: EditField, state: FieldState, onChange: (value: st
     case "object":
       return (
         <Textarea
-          label={field.key !== null ? field.key : "Value"}
+          label={field.key !== null ? "Value" : "Value"}
           value={state.value}
           onChange={e => onChange(e.currentTarget.value)}
-          error={state.error}
+          error={state.valueError}
           placeholder='{"key": "value"}'
           minRows={4}
           autosize
@@ -123,10 +135,10 @@ const getFieldInput = (field: EditField, state: FieldState, onChange: (value: st
     case "array":
       return (
         <Textarea
-          label={field.key !== null ? field.key : "Value"}
+          label={field.key !== null ? "Value" : "Value"}
           value={state.value}
           onChange={e => onChange(e.currentTarget.value)}
-          error={state.error}
+          error={state.valueError}
           placeholder="[1, 2, 3]"
           minRows={4}
           autosize
@@ -137,14 +149,35 @@ const getFieldInput = (field: EditField, state: FieldState, onChange: (value: st
     default:
       return (
         <TextInput
-          label={field.key !== null ? field.key : "Value"}
+          label={field.key !== null ? "Value" : "Value"}
           value={state.value}
           onChange={e => onChange(e.currentTarget.value)}
-          error={state.error}
+          error={state.valueError}
           data-autofocus={field.key === null}
         />
       );
   }
+};
+
+const FieldEditor = ({ field, state, onKeyChange, onValueChange }: FieldInputProps) => {
+  const canEditKey = field.parentType === "object" && field.key !== null;
+
+  if (canEditKey) {
+    return (
+      <Stack gap="xs">
+        <TextInput
+          label="Key"
+          value={state.key ?? ""}
+          onChange={e => onKeyChange(e.currentTarget.value)}
+          error={state.keyError}
+          placeholder="Enter a key name"
+        />
+        {getValueInput(field, state, onValueChange)}
+      </Stack>
+    );
+  }
+
+  return getValueInput(field, state, onValueChange);
 };
 
 export const NodeModal = ({ opened, onClose }: ModalProps) => {
@@ -171,7 +204,7 @@ export const NodeModal = ({ opened, onClose }: ModalProps) => {
     if (!nodeData) return;
 
     const json = getJson();
-    const editableFields = getEditableFields(json, nodeData.path, nodeData.text);
+    const editableFields = getEditableFields(json, nodeData);
 
     const hasNested = nodeData.text.some(row => row.type === "object" || row.type === "array");
     setHasNestedObjects(hasNested);
@@ -182,18 +215,29 @@ export const NodeModal = ({ opened, onClose }: ModalProps) => {
     editableFields.forEach(field => {
       const key = field.key ?? "__root__";
       states[key] = {
+        key: field.key,
+        originalKey: field.key,
         value: formatValueForEdit(field.currentValue, field.type),
-        error: null,
+        keyError: null,
+        valueError: null,
       };
     });
     setFieldStates(states);
   }, [opened, nodeData, getJson]);
 
-  const handleFieldChange = (key: string | null, value: string) => {
-    const fieldKey = key ?? "__root__";
+  const handleKeyChange = (originalKey: string | null, newKey: string) => {
+    const fieldKey = originalKey ?? "__root__";
     setFieldStates(prev => ({
       ...prev,
-      [fieldKey]: { ...prev[fieldKey], value, error: null },
+      [fieldKey]: { ...prev[fieldKey], key: newKey, keyError: null },
+    }));
+  };
+
+  const handleValueChange = (originalKey: string | null, value: string) => {
+    const fieldKey = originalKey ?? "__root__";
+    setFieldStates(prev => ({
+      ...prev,
+      [fieldKey]: { ...prev[fieldKey], value, valueError: null },
     }));
   };
 
@@ -215,13 +259,19 @@ export const NodeModal = ({ opened, onClose }: ModalProps) => {
 
         if (!state) continue;
 
+        if (field.parentType === "object" && field.key !== null) {
+          const newKey = state.key;
+          if (newKey === null || !isValidKeyName(newKey)) {
+            newFieldStates[fieldKey] = { ...state, keyError: "Key cannot be empty" };
+            hasErrors = true;
+          }
+        }
+
         const result = parseInputValue(state.value, field.type);
 
         if (!result.valid) {
-          newFieldStates[fieldKey] = { ...state, error: result.error ?? "Invalid value" };
+          newFieldStates[fieldKey] = { ...state, valueError: result.error ?? "Invalid value" };
           hasErrors = true;
-        } else {
-          parsedJson = setValueByPath(parsedJson, field.path, result.value);
         }
       }
 
@@ -230,6 +280,45 @@ export const NodeModal = ({ opened, onClose }: ModalProps) => {
       if (hasErrors) {
         setSaving(false);
         return;
+      }
+
+      for (const field of fields) {
+        const fieldKey = field.key ?? "__root__";
+        const state = newFieldStates[fieldKey];
+
+        if (!state) continue;
+
+        if (field.parentType === "object" && field.key !== null && state.originalKey !== null) {
+          const newKey = state.key;
+          if (newKey !== null && newKey !== state.originalKey) {
+            const parentPath = field.path.slice(0, -1);
+            parsedJson = renameKeyInObject(parsedJson, parentPath, state.originalKey, newKey);
+          }
+        }
+      }
+
+      for (const field of fields) {
+        const fieldKey = field.key ?? "__root__";
+        const state = newFieldStates[fieldKey];
+
+        if (!state) continue;
+
+        const result = parseInputValue(state.value, field.type);
+
+        if (result.valid) {
+          let targetPath = [...field.path];
+
+          if (
+            field.parentType === "object" &&
+            field.key !== null &&
+            state.key !== null &&
+            state.key !== field.key
+          ) {
+            targetPath = [...field.path.slice(0, -1), state.key];
+          }
+
+          parsedJson = setValueByPath(parsedJson, targetPath, result.value);
+        }
       }
 
       const updatedJson = JSON.stringify(parsedJson, null, 2);
@@ -252,14 +341,17 @@ export const NodeModal = ({ opened, onClose }: ModalProps) => {
     if (!nodeData) return;
 
     const json = getJson();
-    const editableFields = getEditableFields(json, nodeData.path, nodeData.text);
+    const editableFields = getEditableFields(json, nodeData);
 
     const states: Record<string, FieldState> = {};
     editableFields.forEach(field => {
       const key = field.key ?? "__root__";
       states[key] = {
+        key: field.key,
+        originalKey: field.key,
         value: formatValueForEdit(field.currentValue, field.type),
-        error: null,
+        keyError: null,
+        valueError: null,
       };
     });
     setFieldStates(states);
@@ -309,7 +401,7 @@ export const NodeModal = ({ opened, onClose }: ModalProps) => {
           </>
         ) : (
           <>
-            <Stack gap="sm">
+            <Stack gap="md">
               {fields.map(field => {
                 const fieldKey = field.key ?? "__root__";
                 const state = fieldStates[fieldKey];
@@ -317,7 +409,13 @@ export const NodeModal = ({ opened, onClose }: ModalProps) => {
 
                 return (
                   <React.Fragment key={fieldKey}>
-                    {getFieldInput(field, state, value => handleFieldChange(field.key, value))}
+                    <FieldEditor
+                      field={field}
+                      state={state}
+                      onKeyChange={value => handleKeyChange(field.key, value)}
+                      onValueChange={value => handleValueChange(field.key, value)}
+                    />
+                    {fields.length > 1 && <Divider my="xs" />}
                   </React.Fragment>
                 );
               })}

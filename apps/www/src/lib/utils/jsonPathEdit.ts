@@ -7,6 +7,7 @@ export interface EditField {
   path: JSONPath;
   type: EditType;
   currentValue: string | number | boolean | null;
+  parentType: "object" | "array" | "root";
 }
 
 export const getEditType = (type: string): EditType => {
@@ -19,11 +20,9 @@ export const getValueByPath = (obj: unknown, path: JSONPath): unknown => {
   for (const segment of path) {
     if (current === null || current === undefined) return undefined;
     if (Array.isArray(current)) {
-      if (typeof segment === "number" || !isNaN(Number(segment))) {
-        current = current[Number(segment)];
-      } else {
-        return undefined;
-      }
+      const index = typeof segment === "number" ? segment : Number(segment);
+      if (isNaN(index)) return undefined;
+      current = current[index];
     } else if (typeof current === "object") {
       current = (current as Record<string, unknown>)[String(segment)];
     } else {
@@ -33,59 +32,100 @@ export const getValueByPath = (obj: unknown, path: JSONPath): unknown => {
   return current;
 };
 
+const deepClone = <T>(obj: T): T => {
+  if (obj === null || obj === undefined) return obj;
+  if (Array.isArray(obj)) return obj.map(item => deepClone(item)) as unknown as T;
+  if (typeof obj === "object") {
+    const cloned = {} as Record<string, unknown>;
+    for (const [key, value] of Object.entries(obj as Record<string, unknown>)) {
+      cloned[key] = deepClone(value);
+    }
+    return cloned as T;
+  }
+  return obj;
+};
+
 export const setValueByPath = (
   obj: Record<string, unknown> | unknown[],
   path: JSONPath,
   value: unknown
 ): Record<string, unknown> | unknown[] => {
+  const cloned = deepClone(obj);
+
   if (path.length === 0) {
-    if (Array.isArray(obj) && Array.isArray(value)) return value;
-    if (typeof obj === "object" && typeof value === "object" && value !== null) {
-      return value as Record<string, unknown>;
-    }
-    return obj;
+    if (Array.isArray(value)) return value;
+    if (typeof value === "object" && value !== null) return value as Record<string, unknown>;
+    return cloned;
   }
 
-  const result = Array.isArray(obj) ? [...obj] : { ...obj };
-  let current: unknown = result;
+  let current: unknown = cloned;
 
   for (let i = 0; i < path.length - 1; i++) {
     const segment = path[i];
-    const nextSegment = path[i + 1];
-
     if (current === null || current === undefined) break;
 
-    const isNextIndex = typeof nextSegment === "number" || !isNaN(Number(nextSegment));
-    const key = String(segment);
-
     if (Array.isArray(current)) {
-      const index = Number(segment);
-      if (current[index] === undefined || current[index] === null) {
-        current[index] = isNextIndex ? [] : {};
+      const index = typeof segment === "number" ? segment : Number(segment);
+      if (isNaN(index)) break;
+      if (current[index] === null || current[index] === undefined) {
+        current[index] = {};
       }
-      current = isNextIndex
-        ? [...(current[index] as unknown[])]
-        : { ...(current[index] as object) };
+      current = current[index];
     } else if (typeof current === "object") {
+      const key = String(segment);
       const currentObj = current as Record<string, unknown>;
-      if (currentObj[key] === undefined || currentObj[key] === null) {
-        currentObj[key] = isNextIndex ? [] : {};
+      if (currentObj[key] === null || currentObj[key] === undefined) {
+        currentObj[key] = {};
       }
-      currentObj[key] = isNextIndex
-        ? [...(currentObj[key] as unknown[])]
-        : { ...(currentObj[key] as object) };
       current = currentObj[key];
     }
   }
 
   const lastSegment = path[path.length - 1];
   if (Array.isArray(current)) {
-    current[Number(lastSegment)] = value;
+    const index = typeof lastSegment === "number" ? lastSegment : Number(lastSegment);
+    if (!isNaN(index)) {
+      current[index] = value;
+    }
   } else if (typeof current === "object" && current !== null) {
     (current as Record<string, unknown>)[String(lastSegment)] = value;
   }
 
-  return result;
+  return cloned;
+};
+
+export const renameKeyInObject = (
+  obj: Record<string, unknown> | unknown[],
+  path: JSONPath,
+  oldKey: string,
+  newKey: string
+): Record<string, unknown> | unknown[] => {
+  const cloned = deepClone(obj);
+
+  if (oldKey === newKey) return cloned;
+
+  let current: unknown = cloned;
+
+  for (const segment of path) {
+    if (current === null || current === undefined) break;
+    if (Array.isArray(current)) {
+      const index = typeof segment === "number" ? segment : Number(segment);
+      if (isNaN(index)) break;
+      current = current[index];
+    } else if (typeof current === "object") {
+      current = (current as Record<string, unknown>)[String(segment)];
+    }
+  }
+
+  if (current && typeof current === "object" && !Array.isArray(current)) {
+    const currentObj = current as Record<string, unknown>;
+    if (Object.prototype.hasOwnProperty.call(currentObj, oldKey)) {
+      currentObj[newKey] = currentObj[oldKey];
+      delete currentObj[oldKey];
+    }
+  }
+
+  return cloned;
 };
 
 export const parseInputValue = (
@@ -96,7 +136,7 @@ export const parseInputValue = (
 
   switch (targetType) {
     case "string":
-      return { valid: true, value: trimmed };
+      return { valid: true, value: input };
 
     case "number": {
       if (trimmed === "") return { valid: false, value: 0, error: "Number cannot be empty" };
@@ -168,12 +208,25 @@ export const formatValueForEdit = (value: unknown, type: EditType): string => {
   return String(value ?? "");
 };
 
+export const getParentType = (nodeData: {
+  parentType?: string;
+  path?: JSONPath;
+}): "object" | "array" | "root" => {
+  if (nodeData.parentType === "array") return "array";
+  if (nodeData.parentType === "object") return "object";
+  if (!nodeData.path || nodeData.path.length === 0) return "root";
+  return "object";
+};
+
 export const getEditableFields = (
   json: string,
-  nodePath: JSONPath | undefined,
-  nodeText: Array<{ key: string | null; value: string | number | null | boolean; type: string }>
+  nodeData: {
+    path?: JSONPath;
+    parentType?: string;
+    text: Array<{ key: string | null; value: string | number | null | boolean; type: string }>;
+  }
 ): EditField[] => {
-  if (!nodePath) return [];
+  if (!nodeData.path) return [];
 
   let parsedJson: unknown;
   try {
@@ -182,12 +235,14 @@ export const getEditableFields = (
     return [];
   }
 
+  const parentType = getParentType(nodeData);
   const fields: EditField[] = [];
 
-  nodeText.forEach(row => {
+  nodeData.text.forEach(row => {
     if (row.type === "object" || row.type === "array") return;
 
-    const fieldPath: JSONPath = row.key !== null ? [...nodePath, row.key] : [...nodePath];
+    const fieldPath: JSONPath =
+      row.key !== null ? [...nodeData.path!, row.key] : [...nodeData.path!];
 
     let currentValue: string | number | boolean | null;
     if (row.key !== null) {
@@ -202,8 +257,13 @@ export const getEditableFields = (
       path: fieldPath,
       type: getEditType(row.type),
       currentValue,
+      parentType,
     });
   });
 
   return fields;
+};
+
+export const isValidKeyName = (key: string): boolean => {
+  return key.trim().length > 0;
 };
