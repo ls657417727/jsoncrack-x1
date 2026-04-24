@@ -5,12 +5,16 @@ import { JSONCrack } from "jsoncrack-react";
 import type { JSONCrackRef, NodeData } from "jsoncrack-react";
 import { SUPPORTED_LIMIT } from "../../../../constants/graph";
 import useConfig from "../../../../store/useConfig";
+import useFile from "../../../../store/useFile";
 import useJson from "../../../../store/useJson";
 import { useModal } from "../../../../store/useModal";
 import { NotSupported } from "./NotSupported";
 import { SecureInfo } from "./SecureInfo";
 import { Toolbar } from "./Toolbar";
 import useGraph from "./stores/useGraph";
+import { FileFormat } from "../../../../enums/file.enum";
+import useEditorPosition from "../../../../store/useEditorPosition";
+import { findPropertyPositionByPath } from "../../../../lib/utils/sourcePosition";
 
 const StyledEditorWrapper = styled.div<{ $widget: boolean }>`
   width: 100%;
@@ -58,6 +62,9 @@ export const GraphView = ({ isWidget = false }: GraphProps) => {
   const darkmodeEnabled = useConfig(state => state.darkmodeEnabled);
   const json = useJson(state => state.json);
   const setVisible = useModal(state => state.setVisible);
+  const fileFormat = useFile(state => state.format);
+  const fileContents = useFile(state => state.contents);
+  const setSourcePosition = useEditorPosition(state => state.setSourcePosition);
   const jsonCrackRef = React.useRef<JSONCrackRef>(null);
 
   React.useEffect(() => {
@@ -79,8 +86,16 @@ export const GraphView = ({ isWidget = false }: GraphProps) => {
     (node: NodeData) => {
       setSelectedNode(node);
       setVisible("NodeModal", true);
+
+      if (fileFormat === FileFormat.JSON && fileContents) {
+        const firstRowKey = node.text[0]?.key ?? null;
+        const position = findPropertyPositionByPath(fileContents, node.path, firstRowKey);
+        if (position) {
+          setSourcePosition(position);
+        }
+      }
     },
-    [setSelectedNode, setVisible]
+    [setSelectedNode, setVisible, fileFormat, fileContents, setSourcePosition]
   );
 
   const maxVisibleNodes = Number.isFinite(SUPPORTED_LIMIT) ? SUPPORTED_LIMIT : 1500;
