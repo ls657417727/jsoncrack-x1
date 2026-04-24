@@ -1,15 +1,14 @@
-import type { editor } from "monaco-editor";
 import { create } from "zustand";
 import type { SourcePosition } from "../lib/utils/sourcePosition";
 
 interface EditorPositionActions {
-  setEditor: (editor: editor.IStandaloneCodeEditor | null) => void;
+  setEditor: (editor: any | null) => void;
   setSourcePosition: (position: SourcePosition | null) => void;
   clearSourcePosition: () => void;
 }
 
 const initialStates = {
-  editor: null as editor.IStandaloneCodeEditor | null,
+  editor: null as any | null,
   sourcePosition: null as SourcePosition | null,
 };
 

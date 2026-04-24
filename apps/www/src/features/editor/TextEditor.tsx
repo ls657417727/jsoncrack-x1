@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useRef } from "react";
 import { LoadingOverlay } from "@mantine/core";
 import styled from "styled-components";
 import Editor, { type EditorProps, loader, type OnMount, useMonaco } from "@monaco-editor/react";
-import type { editor } from "monaco-editor";
 import useConfig from "../../store/useConfig";
 import useFile from "../../store/useFile";
 import useEditorPosition from "../../store/useEditorPosition";
@@ -37,7 +36,7 @@ const TextEditor = () => {
   const setEditor = useEditorPosition(state => state.setEditor);
   const sourcePosition = useEditorPosition(state => state.sourcePosition);
   const clearSourcePosition = useEditorPosition(state => state.clearSourcePosition);
-  const editorRef = useRef<editor.IStandaloneCodeEditor | null>(null);
+  const editorRef = useRef<any>(null);
   const decorationIdsRef = useRef<string[]>([]);
   const highlightTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -101,7 +100,7 @@ const TextEditor = () => {
         endColumn: position.endColumn ?? position.column,
       };
 
-      const decorations: editor.IModelDeltaDecoration[] = [
+      const decorations: any[] = [
         {
           range,
           options: {
