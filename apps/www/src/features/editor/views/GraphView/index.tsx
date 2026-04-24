@@ -76,13 +76,17 @@ export const GraphView = ({ isWidget = false }: GraphProps) => {
   }, [setJsonCrackRef]);
 
   const styleResolver = React.useMemo(() => {
+    const normalizeColor = (color?: string): string | undefined => {
+      return color && color.trim() !== "" ? color : undefined;
+    };
+
     const getNodeStyle = (node: NodeData): ResolvedNodeStyle | null => {
       const matchingRule = getMatchingRule(node, rules);
       if (!matchingRule) return null;
       return {
-        backgroundColor: matchingRule.backgroundColor,
-        textColor: matchingRule.textColor,
-        borderColor: matchingRule.borderColor,
+        backgroundColor: normalizeColor(matchingRule.backgroundColor),
+        textColor: normalizeColor(matchingRule.textColor),
+        borderColor: normalizeColor(matchingRule.borderColor),
       };
     };
 
@@ -90,9 +94,9 @@ export const GraphView = ({ isWidget = false }: GraphProps) => {
       const matchingRule = getRowMatchingRule(row, rules);
       if (!matchingRule) return null;
       return {
-        backgroundColor: matchingRule.backgroundColor,
-        textColor: matchingRule.textColor,
-        keyColor: matchingRule.keyColor,
+        backgroundColor: normalizeColor(matchingRule.backgroundColor),
+        textColor: normalizeColor(matchingRule.textColor),
+        keyColor: normalizeColor(matchingRule.keyColor),
       };
     };
 
