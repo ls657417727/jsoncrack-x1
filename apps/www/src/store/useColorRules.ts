@@ -12,23 +12,6 @@ export type MatchOperator =
   | "notEquals"
   | "notContains";
 
-type NodeType = "object" | "array" | "string" | "number" | "boolean" | "null";
-
-interface LocalNodeRow {
-  key: string | null;
-  value: string | number | null | boolean;
-  type: NodeType;
-  childrenCount?: number;
-}
-
-interface LocalNodeData {
-  id: string;
-  text: LocalNodeRow[];
-  path?: (string | number)[];
-  parentKey?: string;
-  parentType?: string;
-}
-
 export interface ColorRule {
   id: string;
   name: string;
@@ -45,6 +28,23 @@ export interface ColorRule {
   borderColor?: string;
   keyColor?: string;
 }
+
+type AnyNodeRow = {
+  key: string | null;
+  value: string | number | null | boolean;
+  type?: string;
+  childrenCount?: number;
+};
+
+type AnyNodeData = {
+  id: string;
+  text: AnyNodeRow[];
+  width?: number;
+  height?: number;
+  path?: (string | number)[];
+  parentKey?: string;
+  parentType?: string;
+};
 
 interface ColorRulesState {
   rules: ColorRule[];
@@ -101,7 +101,7 @@ export const matchValue = (
 };
 
 export const getNodeMatchValue = (
-  node: LocalNodeData,
+  node: AnyNodeData,
   matchType: MatchType
 ): string | number | null | boolean | undefined => {
   switch (matchType) {
@@ -123,7 +123,7 @@ export const getNodeMatchValue = (
 };
 
 export const getRowMatchValue = (
-  row: LocalNodeRow,
+  row: AnyNodeRow,
   matchType: MatchType
 ): string | number | null | boolean | undefined => {
   switch (matchType) {
@@ -138,14 +138,14 @@ export const getRowMatchValue = (
   }
 };
 
-export const matchNode = (node: LocalNodeData, rule: ColorRule): boolean => {
+export const matchNode = (node: AnyNodeData, rule: ColorRule): boolean => {
   if (!rule.enabled) return false;
 
   const targetValue = getNodeMatchValue(node, rule.matchType);
   return matchValue(targetValue, rule.matchValue, rule.matchOperator, rule.caseSensitive);
 };
 
-export const matchRow = (row: LocalNodeRow, rule: ColorRule): boolean => {
+export const matchRow = (row: AnyNodeRow, rule: ColorRule): boolean => {
   if (!rule.enabled) return false;
 
   if (
@@ -160,7 +160,7 @@ export const matchRow = (row: LocalNodeRow, rule: ColorRule): boolean => {
   return matchValue(targetValue, rule.matchValue, rule.matchOperator, rule.caseSensitive);
 };
 
-export const getMatchingRule = (node: LocalNodeData, rules: ColorRule[]): ColorRule | null => {
+export const getMatchingRule = (node: AnyNodeData, rules: ColorRule[]): ColorRule | null => {
   const enabledRules = rules.filter(r => r.enabled).sort((a, b) => b.priority - a.priority);
 
   for (const rule of enabledRules) {
@@ -172,7 +172,7 @@ export const getMatchingRule = (node: LocalNodeData, rules: ColorRule[]): ColorR
   return null;
 };
 
-export const getRowMatchingRule = (row: LocalNodeRow, rules: ColorRule[]): ColorRule | null => {
+export const getRowMatchingRule = (row: AnyNodeRow, rules: ColorRule[]): ColorRule | null => {
   const enabledRules = rules.filter(r => r.enabled).sort((a, b) => b.priority - a.priority);
 
   for (const rule of enabledRules) {
