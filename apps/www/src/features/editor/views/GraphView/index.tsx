@@ -5,12 +5,16 @@ import { JSONCrack } from "jsoncrack-react";
 import type { JSONCrackRef, NodeData } from "jsoncrack-react";
 import { SUPPORTED_LIMIT } from "../../../../constants/graph";
 import useConfig from "../../../../store/useConfig";
+import useFile from "../../../../store/useFile";
 import useJson from "../../../../store/useJson";
 import { useModal } from "../../../../store/useModal";
 import { NotSupported } from "./NotSupported";
 import { SecureInfo } from "./SecureInfo";
 import { Toolbar } from "./Toolbar";
 import useGraph from "./stores/useGraph";
+import { FileFormat } from "../../../../enums/file.enum";
+import useEditorPosition from "../../../../store/useEditorPosition";
+import { findPropertyPositionByPath } from "../../../../lib/utils/sourcePosition";
 
 const StyledEditorWrapper = styled.div<{ $widget: boolean }>`
   width: 100%;
@@ -58,7 +62,22 @@ export const GraphView = ({ isWidget = false }: GraphProps) => {
   const darkmodeEnabled = useConfig(state => state.darkmodeEnabled);
   const json = useJson(state => state.json);
   const setVisible = useModal(state => state.setVisible);
+  const fileFormat = useFile(state => state.format);
+  const fileContents = useFile(state => state.contents);
+  const setSourcePosition = useEditorPosition(state => state.setSourcePosition);
   const jsonCrackRef = React.useRef<JSONCrackRef>(null);
+
+  const fileRefs = React.useRef({
+    format: fileFormat,
+    contents: fileContents,
+  });
+
+  React.useEffect(() => {
+    fileRefs.current = {
+      format: fileFormat,
+      contents: fileContents,
+    };
+  }, [fileFormat, fileContents]);
 
   React.useEffect(() => {
     setJsonCrackRef(jsonCrackRef);
@@ -79,8 +98,21 @@ export const GraphView = ({ isWidget = false }: GraphProps) => {
     (node: NodeData) => {
       setSelectedNode(node);
       setVisible("NodeModal", true);
+
+      try {
+        const { format, contents } = fileRefs.current;
+        if (format === FileFormat.JSON && contents && node.path) {
+          const firstRowKey = node.text[0]?.key ?? null;
+          const position = findPropertyPositionByPath(contents, node.path, firstRowKey);
+          if (position) {
+            setSourcePosition(position);
+          }
+        }
+      } catch (error) {
+        console.error("Failed to locate source position:", error);
+      }
     },
-    [setSelectedNode, setVisible]
+    [setSelectedNode, setVisible, setSourcePosition]
   );
 
   const maxVisibleNodes = Number.isFinite(SUPPORTED_LIMIT) ? SUPPORTED_LIMIT : 1500;
