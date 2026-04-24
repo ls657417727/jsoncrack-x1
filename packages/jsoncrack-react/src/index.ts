@@ -10,3 +10,8 @@ export type {
   NodeData,
   NodeRow,
 } from "./types";
+export type {
+  ColorRulesContextValue,
+  ResolvedNodeStyle,
+  ResolvedRowStyle,
+} from "./components/ColorRulesContext";

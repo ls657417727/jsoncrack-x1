@@ -1,14 +1,17 @@
 import React from "react";
-import { Menu, Flex } from "@mantine/core";
+import { Menu, Flex, Badge } from "@mantine/core";
 import { event as gaEvent } from "nextjs-google-analytics";
 import { CgChevronDown } from "react-icons/cg";
-import { MdFilterListAlt } from "react-icons/md";
+import { MdFilterListAlt, MdPalette } from "react-icons/md";
 import { VscSearchFuzzy, VscJson, VscGroupByRefType } from "react-icons/vsc";
+import useColorRules from "../../../store/useColorRules";
 import { useModal } from "../../../store/useModal";
 import { StyledToolElement } from "./styles";
 
 export const ToolsMenu = () => {
   const setVisible = useModal(state => state.setVisible);
+  const rules = useColorRules(state => state.rules);
+  const enabledCount = rules.filter(r => r.enabled).length;
 
   return (
     <Menu shadow="md" withArrow>
@@ -46,6 +49,23 @@ export const ToolsMenu = () => {
           }}
         >
           JSON Schema
+        </Menu.Item>
+        <Menu.Divider />
+        <Menu.Item
+          leftSection={<MdPalette />}
+          rightSection={
+            enabledCount > 0 ? (
+              <Badge size="xs" color="blue">
+                {enabledCount}
+              </Badge>
+            ) : null
+          }
+          onClick={() => {
+            setVisible("ColorRulesModal", true);
+            gaEvent("open_color_rules_modal");
+          }}
+        >
+          规则着色
         </Menu.Item>
         <Menu.Divider />
         <Menu.Item

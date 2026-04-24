@@ -1,5 +1,6 @@
 import React from "react";
 import type { NodeData } from "../types";
+import { useColorRulesContext } from "./ColorRulesContext";
 import styles from "./Node.module.css";
 import { TextRenderer } from "./TextRenderer";
 import { getTextColor } from "./nodeStyles";
@@ -12,11 +13,17 @@ type TextNodeProps = {
 
 const TextNodeBase = ({ node, x, y }: TextNodeProps) => {
   const { text, width, height } = node;
+  const { getNodeStyle, getRowStyle } = useColorRulesContext();
+  const nodeStyle = getNodeStyle(node);
   const firstRow = text[0];
+  const rowStyle = firstRow ? getRowStyle(firstRow) : null;
 
   if (!firstRow) return null;
 
   const value = firstRow.value;
+  const textColor =
+    rowStyle?.textColor ?? nodeStyle?.textColor ?? getTextColor({ value, type: typeof value });
+  const bgColor = rowStyle?.backgroundColor ?? nodeStyle?.backgroundColor;
 
   return (
     <foreignObject
@@ -26,6 +33,9 @@ const TextNodeBase = ({ node, x, y }: TextNodeProps) => {
       height={height}
       x={0}
       y={0}
+      style={{
+        backgroundColor: bgColor,
+      }}
     >
       <span
         className={styles.textNodeWrapper}
@@ -33,7 +43,7 @@ const TextNodeBase = ({ node, x, y }: TextNodeProps) => {
         data-y={y}
         data-key={JSON.stringify(text)}
       >
-        <span className={styles.key} style={{ color: getTextColor({ value, type: typeof value }) }}>
+        <span className={styles.key} style={{ color: textColor }}>
           <TextRenderer>{value}</TextRenderer>
         </span>
       </span>
