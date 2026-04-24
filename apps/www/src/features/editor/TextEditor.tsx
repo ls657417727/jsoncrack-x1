@@ -37,6 +37,7 @@ const TextEditor = () => {
   const setEditor = useEditorPosition(state => state.setEditor);
   const sourcePosition = useEditorPosition(state => state.sourcePosition);
   const clearSourcePosition = useEditorPosition(state => state.clearSourcePosition);
+  const editorRef = useRef<editor.IStandaloneCodeEditor | null>(null);
   const decorationIdsRef = useRef<string[]>([]);
   const highlightTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -78,8 +79,7 @@ const TextEditor = () => {
   }, [getHasChanges]);
 
   const clearHighlight = useCallback(() => {
-    const editor = useEditorPosition.getState().editor;
-    const model = editor?.getModel();
+    const model = editorRef.current?.getModel();
     if (model && decorationIdsRef.current.length > 0) {
       model.deltaDecorations(decorationIdsRef.current, []);
       decorationIdsRef.current = [];
@@ -87,9 +87,10 @@ const TextEditor = () => {
   }, []);
 
   const addHighlight = useCallback(
-    (editor: editor.IStandaloneCodeEditor, position: { lineNumber: number; column: number; endLineNumber?: number; endColumn?: number }) => {
-      const model = editor.getModel();
-      if (!model) return;
+    (position: { lineNumber: number; column: number; endLineNumber?: number; endColumn?: number }) => {
+      const editor = editorRef.current;
+      const model = editor?.getModel();
+      if (!model || !editor) return;
 
       clearHighlight();
 
@@ -126,7 +127,7 @@ const TextEditor = () => {
   React.useEffect(() => {
     if (!sourcePosition) return;
 
-    const editor = useEditorPosition.getState().editor;
+    const editor = editorRef.current;
     if (!editor) return;
 
     const revealRange = {
@@ -136,19 +137,26 @@ const TextEditor = () => {
       endColumn: sourcePosition.endColumn ?? sourcePosition.column,
     };
 
-    editor.revealRangeInCenter(revealRange, 1 as any);
-    addHighlight(editor, sourcePosition);
+    try {
+      editor.revealRangeInCenter(revealRange, 1 as any);
+      addHighlight(sourcePosition);
+    } catch (error) {
+      console.error("Failed to reveal range in editor:", error);
+    }
+
     clearSourcePosition();
   }, [sourcePosition, addHighlight, clearSourcePosition]);
 
   const handleMount: OnMount = useCallback(
     editor => {
+      editorRef.current = editor;
       setEditor(editor);
       editor.onDidPaste(() => {
         editor.getAction("editor.action.formatDocument")?.run();
       });
 
       return () => {
+        editorRef.current = null;
         setEditor(null);
         if (highlightTimeoutRef.current) {
           clearTimeout(highlightTimeoutRef.current);

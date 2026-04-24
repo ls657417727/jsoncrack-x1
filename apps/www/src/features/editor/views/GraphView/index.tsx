@@ -67,6 +67,18 @@ export const GraphView = ({ isWidget = false }: GraphProps) => {
   const setSourcePosition = useEditorPosition(state => state.setSourcePosition);
   const jsonCrackRef = React.useRef<JSONCrackRef>(null);
 
+  const fileRefs = React.useRef({
+    format: fileFormat,
+    contents: fileContents,
+  });
+
+  React.useEffect(() => {
+    fileRefs.current = {
+      format: fileFormat,
+      contents: fileContents,
+    };
+  }, [fileFormat, fileContents]);
+
   React.useEffect(() => {
     setJsonCrackRef(jsonCrackRef);
   }, [setJsonCrackRef]);
@@ -87,15 +99,20 @@ export const GraphView = ({ isWidget = false }: GraphProps) => {
       setSelectedNode(node);
       setVisible("NodeModal", true);
 
-      if (fileFormat === FileFormat.JSON && fileContents) {
-        const firstRowKey = node.text[0]?.key ?? null;
-        const position = findPropertyPositionByPath(fileContents, node.path, firstRowKey);
-        if (position) {
-          setSourcePosition(position);
+      try {
+        const { format, contents } = fileRefs.current;
+        if (format === FileFormat.JSON && contents && node.path) {
+          const firstRowKey = node.text[0]?.key ?? null;
+          const position = findPropertyPositionByPath(contents, node.path, firstRowKey);
+          if (position) {
+            setSourcePosition(position);
+          }
         }
+      } catch (error) {
+        console.error("Failed to locate source position:", error);
       }
     },
-    [setSelectedNode, setVisible, fileFormat, fileContents, setSourcePosition]
+    [setSelectedNode, setVisible, setSourcePosition]
   );
 
   const maxVisibleNodes = Number.isFinite(SUPPORTED_LIMIT) ? SUPPORTED_LIMIT : 1500;
