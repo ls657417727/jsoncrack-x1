@@ -27,6 +27,7 @@ import {
   renameKeyInObject,
   setValueByPath,
   isValidKeyName,
+  formatContainerDisplay,
 } from "../../../lib/utils/jsonPathEdit";
 import useFile from "../../../store/useFile";
 import useJson from "../../../store/useJson";
@@ -67,11 +68,22 @@ interface FieldInputProps {
 }
 
 const getValueInput = (field: EditField, state: FieldState, onChange: (value: string) => void) => {
+  if (field.isContainer) {
+    return (
+      <TextInput
+        label="Value"
+        value={formatContainerDisplay(field.type, field.childrenCount)}
+        disabled
+        description="Nested objects and arrays can only have their key edited. Click on the child node to edit its contents."
+      />
+    );
+  }
+
   switch (field.type) {
     case "number":
       return (
         <NumberInput
-          label={field.key !== null ? "Value" : "Value"}
+          label="Value"
           value={state.value}
           onChange={val => onChange(String(val ?? ""))}
           error={state.valueError}
@@ -84,7 +96,7 @@ const getValueInput = (field: EditField, state: FieldState, onChange: (value: st
     case "boolean":
       return (
         <Select
-          label={field.key !== null ? "Value" : "Value"}
+          label="Value"
           value={state.value.toLowerCase()}
           onChange={val => onChange(val ?? "false")}
           data={[
@@ -99,7 +111,7 @@ const getValueInput = (field: EditField, state: FieldState, onChange: (value: st
     case "null":
       return (
         <TextInput
-          label={field.key !== null ? "Value" : "Value"}
+          label="Value"
           value="null"
           disabled
           description="Null values cannot be edited."
@@ -109,7 +121,7 @@ const getValueInput = (field: EditField, state: FieldState, onChange: (value: st
     case "string":
       return (
         <TextInput
-          label={field.key !== null ? "Value" : "Value"}
+          label="Value"
           value={state.value}
           onChange={e => onChange(e.currentTarget.value)}
           error={state.valueError}
@@ -121,7 +133,7 @@ const getValueInput = (field: EditField, state: FieldState, onChange: (value: st
     case "object":
       return (
         <Textarea
-          label={field.key !== null ? "Value" : "Value"}
+          label="Value"
           value={state.value}
           onChange={e => onChange(e.currentTarget.value)}
           error={state.valueError}
@@ -135,7 +147,7 @@ const getValueInput = (field: EditField, state: FieldState, onChange: (value: st
     case "array":
       return (
         <Textarea
-          label={field.key !== null ? "Value" : "Value"}
+          label="Value"
           value={state.value}
           onChange={e => onChange(e.currentTarget.value)}
           error={state.valueError}
@@ -149,7 +161,7 @@ const getValueInput = (field: EditField, state: FieldState, onChange: (value: st
     default:
       return (
         <TextInput
-          label={field.key !== null ? "Value" : "Value"}
+          label="Value"
           value={state.value}
           onChange={e => onChange(e.currentTarget.value)}
           error={state.valueError}
@@ -217,7 +229,9 @@ export const NodeModal = ({ opened, onClose }: ModalProps) => {
       states[key] = {
         key: field.key,
         originalKey: field.key,
-        value: formatValueForEdit(field.currentValue, field.type),
+        value: field.isContainer
+          ? formatContainerDisplay(field.type, field.childrenCount)
+          : formatValueForEdit(field.currentValue, field.type),
         keyError: null,
         valueError: null,
       };
@@ -267,11 +281,13 @@ export const NodeModal = ({ opened, onClose }: ModalProps) => {
           }
         }
 
-        const result = parseInputValue(state.value, field.type);
+        if (!field.isContainer) {
+          const result = parseInputValue(state.value, field.type);
 
-        if (!result.valid) {
-          newFieldStates[fieldKey] = { ...state, valueError: result.error ?? "Invalid value" };
-          hasErrors = true;
+          if (!result.valid) {
+            newFieldStates[fieldKey] = { ...state, valueError: result.error ?? "Invalid value" };
+            hasErrors = true;
+          }
         }
       }
 
@@ -303,21 +319,23 @@ export const NodeModal = ({ opened, onClose }: ModalProps) => {
 
         if (!state) continue;
 
-        const result = parseInputValue(state.value, field.type);
+        if (!field.isContainer) {
+          const result = parseInputValue(state.value, field.type);
 
-        if (result.valid) {
-          let targetPath = [...field.path];
+          if (result.valid) {
+            let targetPath = [...field.path];
 
-          if (
-            field.parentType === "object" &&
-            field.key !== null &&
-            state.key !== null &&
-            state.key !== field.key
-          ) {
-            targetPath = [...field.path.slice(0, -1), state.key];
+            if (
+              field.parentType === "object" &&
+              field.key !== null &&
+              state.key !== null &&
+              state.key !== field.key
+            ) {
+              targetPath = [...field.path.slice(0, -1), state.key];
+            }
+
+            parsedJson = setValueByPath(parsedJson, targetPath, result.value);
           }
-
-          parsedJson = setValueByPath(parsedJson, targetPath, result.value);
         }
       }
 
@@ -349,7 +367,9 @@ export const NodeModal = ({ opened, onClose }: ModalProps) => {
       states[key] = {
         key: field.key,
         originalKey: field.key,
-        value: formatValueForEdit(field.currentValue, field.type),
+        value: field.isContainer
+          ? formatContainerDisplay(field.type, field.childrenCount)
+          : formatValueForEdit(field.currentValue, field.type),
         keyError: null,
         valueError: null,
       };
@@ -384,7 +404,7 @@ export const NodeModal = ({ opened, onClose }: ModalProps) => {
             {hasNestedObjects && (
               <Alert color="blue" variant="light" fz="xs">
                 This node contains nested objects/arrays. Click on child nodes to edit them
-                individually.
+                individually. You can also edit the keys of nested objects/arrays in this node.
               </Alert>
             )}
 
@@ -394,8 +414,7 @@ export const NodeModal = ({ opened, onClose }: ModalProps) => {
               </Group>
             ) : (
               <Text fz="xs" c="dimmed" ta="center" py="sm">
-                No editable fields in this node. Nested objects and arrays must be edited from their
-                child nodes.
+                No editable fields in this node.
               </Text>
             )}
           </>

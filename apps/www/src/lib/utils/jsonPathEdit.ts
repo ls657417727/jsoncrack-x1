@@ -6,8 +6,10 @@ export interface EditField {
   key: string | null;
   path: JSONPath;
   type: EditType;
-  currentValue: string | number | boolean | null;
+  currentValue: string | number | boolean | null | object | unknown[];
   parentType: "object" | "array" | "root";
+  isContainer: boolean;
+  childrenCount?: number;
 }
 
 export const getEditType = (type: string): EditType => {
@@ -119,9 +121,28 @@ export const renameKeyInObject = (
 
   if (current && typeof current === "object" && !Array.isArray(current)) {
     const currentObj = current as Record<string, unknown>;
-    if (Object.prototype.hasOwnProperty.call(currentObj, oldKey)) {
-      currentObj[newKey] = currentObj[oldKey];
-      delete currentObj[oldKey];
+    if (
+      Object.prototype.hasOwnProperty.call(currentObj, oldKey) &&
+      !Object.prototype.hasOwnProperty.call(currentObj, newKey)
+    ) {
+      const keys = Object.keys(currentObj);
+      const newObj: Record<string, unknown> = {};
+
+      for (const key of keys) {
+        if (key === oldKey) {
+          newObj[newKey] = currentObj[oldKey];
+        } else {
+          newObj[key] = currentObj[key];
+        }
+      }
+
+      for (const key of keys) {
+        delete currentObj[key];
+      }
+
+      for (const [key, value] of Object.entries(newObj)) {
+        currentObj[key] = value;
+      }
     }
   }
 
@@ -208,6 +229,16 @@ export const formatValueForEdit = (value: unknown, type: EditType): string => {
   return String(value ?? "");
 };
 
+export const formatContainerDisplay = (type: EditType, count?: number): string => {
+  if (type === "object") {
+    return `{${count ?? 0} keys}`;
+  }
+  if (type === "array") {
+    return `[${count ?? 0} items]`;
+  }
+  return "";
+};
+
 export const getParentType = (nodeData: {
   parentType?: string;
   path?: JSONPath;
@@ -223,7 +254,12 @@ export const getEditableFields = (
   nodeData: {
     path?: JSONPath;
     parentType?: string;
-    text: Array<{ key: string | null; value: string | number | null | boolean; type: string }>;
+    text: Array<{
+      key: string | null;
+      value: string | number | null | boolean;
+      type: string;
+      childrenCount?: number;
+    }>;
   }
 ): EditField[] => {
   if (!nodeData.path) return [];
@@ -239,13 +275,15 @@ export const getEditableFields = (
   const fields: EditField[] = [];
 
   nodeData.text.forEach(row => {
-    if (row.type === "object" || row.type === "array") return;
+    const isContainer = row.type === "object" || row.type === "array";
 
     const fieldPath: JSONPath =
       row.key !== null ? [...nodeData.path!, row.key] : [...nodeData.path!];
 
-    let currentValue: string | number | boolean | null;
-    if (row.key !== null) {
+    let currentValue: string | number | boolean | null | object | unknown[];
+    if (isContainer) {
+      currentValue = getValueByPath(parsedJson, fieldPath) as object | unknown[];
+    } else if (row.key !== null) {
       const valueFromPath = getValueByPath(parsedJson, fieldPath);
       currentValue = valueFromPath as string | number | boolean | null;
     } else {
@@ -258,6 +296,8 @@ export const getEditableFields = (
       type: getEditType(row.type),
       currentValue,
       parentType,
+      isContainer,
+      childrenCount: row.childrenCount,
     });
   });
 
